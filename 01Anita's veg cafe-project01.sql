@@ -110,11 +110,99 @@ from sales s
 join menu m
 on s.product_id=m.product_id)
 where rank_order=1;
+
 --4. Which menu item is the most popular overall? 
+select m.product_id,
+       m.product_name,
+	   m.price,
+	   count(s.*) as total_order
+from menu m
+join sales s
+on m.product_id=s.product_id
+group by m.product_id,
+       m.product_name,
+	   m.price
+order by total_order desc
+limit  1;
 --5. What is the most frequently ordered dish for each customer? 
+with frequently_order as
+(select s.customer_id,
+        s.product_id,
+		m.product_name,
+	   count(s.order_date) as total_order,
+Rank() over (partition by s.customer_id order by count(s.*) desc) as rnk
+from sales s
+join menu m
+on s.product_id=m.product_id
+group by s.customer_id, s.product_id, m.product_name)
+select *
+from frequently_order
+where rnk=1;
+
+
 --6. After joining the loyalty program, what dish did each member first order?
+select *
+from(select s.customer_id,
+      s. product_id,
+	  m.product_name,
+	  s.order_date,
+	  c.join_date,
+row_number() over(partition by s.customer_id order by s.order_date) as rnk
+from sales s
+join customers c
+on s.customer_id=c.customer_id
+join menu m
+on s.product_id=m.product_id
+where c.join_date<s.order_date)
+where rnk=1;
 --7. Before joining the loyalty program, what dish did each customer order last? 
+select distinct s.customer_id,
+      s. product_id,
+	  m.product_name,s.order_date
+from sales s
+join customers c
+on s.customer_id=c.customer_id
+join menu m
+on s.product_id=m.product_id
+where s.order_date<c.join_date
+order by s.customer_id, s.product_id desc
 --8. For each member, how many items and how much did they spend before joining? 
+select s.customer_id,
+      count(s. product_id),
+	  m.product_name,
+	 sum(m.price) as total_amount
+from sales s
+join customers c
+on s.customer_id=c.customer_id
+join menu m
+on s.product_id=m.product_id
+where c.join_date>s.order_date
+group by s.customer_id, m.product_name
+order by customer_id;
+
 --9. If each ₹1 = 10 points, and Paneer Butter Masala earns double points, how many points does each customer earn? 
+select s.customer_id,
+	   sum(case when m.product_name='Paneer Butter Masala' then (price*10)*2
+	   else price*10
+	   end) as points
+from sales s
+join menu m
+on s.product_id=m.product_id
+group by s.customer_id
+order by points desc;
+
 --10. In their first loyalty week (starting from join_date), members earn double points on all items.
+select s.customer_id,
+	   sum(case when s.order_date between c.join_date and c.join_date+interval '6 days' then (m.price*10)*2
+	   else m.price*10
+	   end )as jan_points
+from sales s
+join menu m
+on s.product_id=m.product_id
+join customers c
+on s.customer_id=c.customer_id
+where s.order_date<='2021-01-31'
+group by s.customer_id
+order by jan_points desc;
+
 --How many points do Aarav and Meera have by the end of January? 
