@@ -220,17 +220,94 @@ select pizza_name,
 
 
 --2. Most commonly added extra ingredient (name). 
-
+SELECT 
+    pi.ingredient_name,
+    COUNT(*) AS extra_count
+FROM customer_orders co
+CROSS JOIN LATERAL
+    UNNEST(STRING_TO_ARRAY(NULLIF(co.extras, ''), ',')) AS e(ingredient_id)
+JOIN pizza_ingredients pi
+    ON pi.ingredient_id = e.ingredient_id::INT
+GROUP BY pi.ingredient_name
+ORDER BY extra_count DESC
+LIMIT 1;
 
 
 
 --3. Most commonly excluded ingredient. 
-
+SELECT 
+    pi.ingredient_name,
+    COUNT(*) AS exclusion_count
+FROM customer_orders co
+CROSS JOIN LATERAL
+    UNNEST(STRING_TO_ARRAY(NULLIF(co.exclusions, ''), ',')) AS e(ingredient_id)
+JOIN pizza_ingredients pi
+    ON pi.ingredient_id = e.ingredient_id::INT
+GROUP BY pi.ingredient_name
+ORDER BY exclusion_count DESC
+LIMIT 1;
 
 
 
 --4. Total count of each ingredient used in delivered pizzas, sorted descending. 
+WITH delivered_orders AS (
+    SELECT co.*
+    FROM customer_orders co
+    JOIN runner_orders ro
+        ON co.order_id = ro.order_id
+    WHERE ro.cancellation = ''
+),
 
+-- Standard ingredients excluding removed ingredients
+base_ingredients AS (
+    SELECT
+        d.order_item_id,
+        pi.ingredient_id,
+        pi.ingredient_name
+    FROM delivered_orders d
+    JOIN pizza_recipes pr
+        ON d.pizza_id = pr.pizza_id
+    JOIN pizza_ingredients pi
+        ON pr.ingredient_id = pi.ingredient_id
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM UNNEST(
+            STRING_TO_ARRAY(NULLIF(d.exclusions, ''), ',')
+        ) AS ex(ingredient_id)
+        WHERE ex.ingredient_id::INT = pi.ingredient_id
+    )
+),
+
+-- Additional ingredients
+extra_ingredients AS (
+    SELECT
+        d.order_item_id,
+        pi.ingredient_id,
+        pi.ingredient_name
+    FROM delivered_orders d
+    CROSS JOIN LATERAL
+        UNNEST(
+            STRING_TO_ARRAY(NULLIF(d.extras, ''), ',')
+        ) AS ex(ingredient_id)
+    JOIN pizza_ingredients pi
+        ON pi.ingredient_id = ex.ingredient_id::INT
+),
+
+-- Combine standard and extra ingredients
+all_ingredients AS (
+    SELECT * FROM base_ingredients
+
+    UNION ALL
+
+    SELECT * FROM extra_ingredients
+)
+
+SELECT
+    ingredient_name,
+    COUNT(*) AS total_ingredient_used
+FROM all_ingredients
+GROUP BY ingredient_name
+ORDER BY total_ingredient_used DESC;
 
 
 
